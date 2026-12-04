@@ -1,0 +1,15 @@
+# Normalize line endings to LF in the repo (this project deploys to Linux).
+* text=auto eol=lf
+
+# Shell scripts MUST stay LF or they break on the server (CRLF shebang).
+*.sh text eol=lf
+
+# Binary files — never normalize.
+*.docx binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary

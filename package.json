@@ -1,0 +1,18 @@
+{
+  "name": "india-articles",
+  "version": "0.1.0",
+  "private": true,
+  "description": "India Articles — multilingual AI news publishing platform with financial-market intelligence.",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev:backend": "pnpm --filter @india-articles/backend start:dev",
+    "dev:frontend": "pnpm --filter @india-articles/frontend dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "packageManager": "pnpm@9.15.9"
+}

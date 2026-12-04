@@ -1,0 +1,489 @@
+// India Articles — PostgreSQL schema (Prisma).
+// Phase 1 scope: identity/access (full), editorial core, AI core, automation core,
+// plus application settings / feature flags. All timestamps stored in UTC.
+// Later phases extend editorial, media, markets and analysis groups.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// Enums
+// ============================================================================
+
+enum Locale {
+  en
+  hi
+  te
+}
+
+enum ArticleStatus {
+  draft
+  in_review
+  approved
+  scheduled
+  published
+  rejected
+  archived
+}
+
+enum SourceType {
+  ai_web_search
+  official_site
+  regulator
+  company_announcement
+  press_release
+  rss
+  other
+}
+
+enum AgentRunStatus {
+  pending
+  running
+  succeeded
+  failed
+  skipped
+  cancelled
+}
+
+enum WorkflowRunStatus {
+  pending
+  running
+  completed
+  failed
+  cancelled
+}
+
+enum ResearchItemStatus {
+  candidate
+  verified
+  rejected
+  selected
+  drafted
+  duplicate
+}
+
+enum ScheduleStatus {
+  active
+  paused
+}
+
+// ============================================================================
+// Identity & Access
+// ============================================================================
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  displayName  String    @map("display_name")
+  isActive     Boolean   @default(true) @map("is_active")
+  mfaEnabled   Boolean   @default(false) @map("mfa_enabled")
+  lastLoginAt  DateTime? @map("last_login_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  roles         UserRole[]
+  refreshTokens RefreshToken[]
+  auditLogs     AuditLog[]
+
+  @@index([isActive])
+  @@map("users")
+}
+
+model Role {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique // e.g. super_admin, admin, editor, financial_editor, reviewer, analyst
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  users       UserRole[]
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(uuid()) @db.Uuid
+  key         String   @unique // e.g. article:publish, automation:control
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  roles RolePermission[]
+
+  @@map("permissions")
+}
+
+model UserRole {
+  userId     String   @map("user_id") @db.Uuid
+  roleId     String   @map("role_id") @db.Uuid
+  assignedAt DateTime @default(now()) @map("assigned_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+model RolePermission {
+  roleId       String @map("role_id") @db.Uuid
+  permissionId String @map("permission_id") @db.Uuid
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @map("token_hash") // hashed; raw token never stored
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  replacedBy String?  @map("replaced_by") @db.Uuid // rotation chain
+  userAgent String?   @map("user_agent")
+  ipAddress String?   @map("ip_address")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([tokenHash])
+  @@map("refresh_tokens")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String?  @map("user_id") @db.Uuid
+  action     String // e.g. auth.login, article.publish
+  entityType String?  @map("entity_type")
+  entityId   String?  @map("entity_id")
+  metadata   Json?
+  ipAddress  String?  @map("ip_address")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([action])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// ============================================================================
+// Editorial (core subset; extended in later phases)
+// ============================================================================
+
+model Category {
+  id           String     @id @default(uuid()) @db.Uuid
+  slug         String     @unique
+  name         String
+  description  String?
+  isActive     Boolean    @default(true) @map("is_active")
+  isPaused     Boolean    @default(false) @map("is_paused")
+  sortOrder    Int        @default(0) @map("sort_order")
+  dailyTarget  Int        @default(1) @map("daily_target")
+  parentId     String?    @map("parent_id") @db.Uuid
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+
+  parent        Category?         @relation("CategoryTree", fields: [parentId], references: [id])
+  children      Category[]        @relation("CategoryTree")
+  articles      Article[]
+  researchItems AiResearchItem[]
+
+  @@index([isActive, sortOrder])
+  @@map("categories")
+}
+
+model NewsSource {
+  id         String     @id @default(uuid()) @db.Uuid
+  name       String
+  domain     String?    @unique
+  sourceType SourceType @default(ai_web_search) @map("source_type")
+  trustScore Float      @default(0.5) @map("trust_score")
+  isEnabled  Boolean    @default(true) @map("is_enabled")
+  licenceInfo Json?     @map("licence_info")
+  createdAt  DateTime   @default(now()) @map("created_at")
+  updatedAt  DateTime   @updatedAt @map("updated_at")
+
+  articleSources ArticleSource[]
+
+  @@map("news_sources")
+}
+
+model Article {
+  id              String        @id @default(uuid()) @db.Uuid
+  categoryId      String        @map("category_id") @db.Uuid
+  status          ArticleStatus @default(draft)
+  readingTime     Int?          @map("reading_time")
+  isMock          Boolean       @default(false) @map("is_mock")
+  featuredImageId String?       @map("featured_image_id") @db.Uuid
+  publishedAt     DateTime?     @map("published_at")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+  deletedAt       DateTime?     @map("deleted_at")
+
+  category      Category             @relation(fields: [categoryId], references: [id])
+  featuredImage MediaAsset?          @relation("ArticleFeaturedImage", fields: [featuredImageId], references: [id])
+  translations  ArticleTranslation[]
+  sources       ArticleSource[]
+  qualityChecks AiQualityCheck[]
+  versions      ArticleVersion[]
+
+  @@index([status, categoryId, publishedAt])
+  @@map("articles")
+}
+
+model MediaAsset {
+  id        String   @id @default(uuid()) @db.Uuid
+  url       String
+  alt       String?
+  provider  String?
+  isMock    Boolean  @default(false) @map("is_mock")
+  licence   String?
+  prompt    String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  articles Article[] @relation("ArticleFeaturedImage")
+
+  @@map("media_assets")
+}
+
+model ArticleTranslation {
+  id          String   @id @default(uuid()) @db.Uuid
+  articleId   String   @map("article_id") @db.Uuid
+  locale      Locale
+  slug        String
+  headline    String
+  summary     String?
+  body        String?
+  keyPoints   Json?    @map("key_points")
+  seoTitle    String?  @map("seo_title")
+  seoDescription String? @map("seo_description")
+  isPublished Boolean  @default(false) @map("is_published")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([locale, slug])
+  @@unique([articleId, locale])
+  @@map("article_translations")
+}
+
+model ArticleSource {
+  id          String   @id @default(uuid()) @db.Uuid
+  articleId   String   @map("article_id") @db.Uuid
+  sourceId    String?  @map("source_id") @db.Uuid
+  url         String
+  publisher   String?
+  publishedAt DateTime? @map("published_at")
+  retrievedAt DateTime  @default(now()) @map("retrieved_at")
+  evidence    String?
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  article Article     @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  source  NewsSource? @relation(fields: [sourceId], references: [id])
+
+  @@index([articleId])
+  @@index([url])
+  @@map("article_sources")
+}
+
+// ============================================================================
+// AI (core subset; extended in later phases)
+// ============================================================================
+
+model AiAgent {
+  id          String   @id @default(uuid()) @db.Uuid
+  key         String   @unique // orchestrator, research, verification, writing, ...
+  name        String
+  description String?
+  isEnabled   Boolean  @default(true) @map("is_enabled")
+  config      Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  runs    AiAgentRun[]
+  prompts AiPrompt[]
+
+  @@map("ai_agents")
+}
+
+model AiPrompt {
+  id        String   @id @default(uuid()) @db.Uuid
+  agentId   String   @map("agent_id") @db.Uuid
+  version   Int      @default(1)
+  template  String
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  agent AiAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@unique([agentId, version])
+  @@map("ai_prompts")
+}
+
+model AiAgentRun {
+  id            String         @id @default(uuid()) @db.Uuid
+  agentId       String         @map("agent_id") @db.Uuid
+  workflowRunId String?        @map("workflow_run_id") @db.Uuid
+  status        AgentRunStatus @default(pending)
+  model         String?
+  promptVersion Int?           @map("prompt_version")
+  input         Json?
+  output        Json?
+  error         String?
+  tokensInput   Int?           @map("tokens_input")
+  tokensOutput  Int?           @map("tokens_output")
+  costUsd       Decimal?       @map("cost_usd") @db.Decimal(12, 6)
+  startedAt     DateTime?      @map("started_at")
+  finishedAt    DateTime?      @map("finished_at")
+  createdAt     DateTime       @default(now()) @map("created_at")
+
+  agent       AiAgent      @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  workflowRun WorkflowRun? @relation(fields: [workflowRunId], references: [id], onDelete: SetNull)
+
+  @@index([agentId, status])
+  @@index([workflowRunId])
+  @@map("ai_agent_runs")
+}
+
+// ============================================================================
+// Automation (core subset; extended in later phases)
+// ============================================================================
+
+model AutomationSchedule {
+  id        String         @id @default(uuid()) @db.Uuid
+  key       String         @unique // e.g. daily_news_cycle
+  name      String
+  cron      String // cron expression (interpreted in schedule timezone)
+  timezone  String         @default("Asia/Kolkata")
+  status    ScheduleStatus @default(active)
+  nextRunAt DateTime?      @map("next_run_at")
+  config    Json?
+  createdAt DateTime       @default(now()) @map("created_at")
+  updatedAt DateTime       @updatedAt @map("updated_at")
+
+  runs WorkflowRun[]
+
+  @@index([status, nextRunAt])
+  @@map("automation_schedules")
+}
+
+model WorkflowRun {
+  id         String            @id @default(uuid()) @db.Uuid
+  scheduleId String?           @map("schedule_id") @db.Uuid
+  status     WorkflowRunStatus @default(pending)
+  startedAt  DateTime?         @map("started_at")
+  finishedAt DateTime?         @map("finished_at")
+  metadata   Json?
+  createdAt  DateTime          @default(now()) @map("created_at")
+
+  schedule      AutomationSchedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  agentRuns     AiAgentRun[]
+  researchItems AiResearchItem[]
+
+  @@index([status])
+  @@index([scheduleId])
+  @@map("workflow_runs")
+}
+
+// ============================================================================
+// Application settings / feature flags
+// ============================================================================
+
+model ApplicationSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("application_settings")
+}
+
+model FeatureFlag {
+  key         String   @id
+  isEnabled   Boolean  @default(false) @map("is_enabled")
+  description String?
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("feature_flags")
+}
+
+// ============================================================================
+// AI Newsroom (Phase 2): research items, quality checks, article versions
+// ============================================================================
+
+model AiResearchItem {
+  id            String             @id @default(uuid()) @db.Uuid
+  workflowRunId String?            @map("workflow_run_id") @db.Uuid
+  categoryId    String?            @map("category_id") @db.Uuid
+  title         String
+  summary       String?
+  url           String?
+  publisher     String?
+  publishedAt   DateTime?          @map("published_at")
+  // claims: [{ text, sourceUrls: string[] }]
+  claims        Json?
+  // sources: [{ url, publisher, publishedAt }]
+  sources       Json?
+  provider      String // e.g. "mock", "openai"
+  isMock        Boolean            @default(false) @map("is_mock")
+  reliability   Float?
+  relevance     Float?
+  recency       Float?
+  evidence      Float?             @map("evidence_strength")
+  overallScore  Float?             @map("overall_score")
+  clusterId     String?            @map("cluster_id")
+  status        ResearchItemStatus @default(candidate)
+  rejectionReason String?          @map("rejection_reason")
+  createdAt     DateTime           @default(now()) @map("created_at")
+  updatedAt     DateTime           @updatedAt @map("updated_at")
+
+  category    Category?    @relation(fields: [categoryId], references: [id])
+  workflowRun WorkflowRun? @relation(fields: [workflowRunId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([workflowRunId])
+  @@index([categoryId, overallScore])
+  @@map("ai_research_items")
+}
+
+model AiQualityCheck {
+  id        String   @id @default(uuid()) @db.Uuid
+  articleId String   @map("article_id") @db.Uuid
+  passed    Boolean
+  score     Float?
+  // checks: [{ key, passed, detail }]
+  checks    Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@index([articleId])
+  @@map("ai_quality_checks")
+}
+
+model ArticleVersion {
+  id        String   @id @default(uuid()) @db.Uuid
+  articleId String   @map("article_id") @db.Uuid
+  version   Int
+  snapshot  Json
+  createdAt DateTime @default(now()) @map("created_at")
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([articleId, version])
+  @@map("article_versions")
+}

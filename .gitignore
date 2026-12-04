@@ -1,0 +1,53 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+.next/
+out/
+build/
+*.tsbuildinfo
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+!.env.production.example
+
+# TLS certificates / ACME state (never commit)
+infrastructure/certbot/conf/
+infrastructure/certbot/www/
+!infrastructure/certbot/conf/.gitkeep
+!infrastructure/certbot/www/.gitkeep
+
+# Database backups
+backups/
+
+# Prisma
+prisma/*.db
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Coverage / test
+coverage/
+.nyc_output/
+
+# Media / uploads (local dev)
+uploads/
+tmp/
