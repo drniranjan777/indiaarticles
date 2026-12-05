@@ -42,4 +42,13 @@ export default () => ({
     allowMockPublish: process.env.ALLOW_MOCK_PUBLISH === 'true',
   },
   financialEngineUrl: process.env.FINANCIAL_ENGINE_URL ?? 'http://localhost:8000',
+  media: {
+    // Local-disk storage driver. A cloud driver (s3/cloudinary) can be added
+    // behind the StorageService interface, selected by MEDIA_DRIVER later.
+    driver: process.env.MEDIA_DRIVER ?? 'local',
+    uploadsDir: process.env.UPLOADS_DIR ?? 'uploads',
+    // Absolute base URL the backend is reachable at, used to build media URLs.
+    publicUrl: process.env.PUBLIC_BACKEND_URL ?? 'http://localhost:4000',
+    maxBytes: parseInt(process.env.MEDIA_MAX_BYTES ?? '5242880', 10), // 5 MB
+  },
 });

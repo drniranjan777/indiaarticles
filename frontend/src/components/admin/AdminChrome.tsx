@@ -23,7 +23,7 @@ const NAV: NavItem[] = [
   { icon: 'stock', label: 'Stock Market', href: '/financial' },
   { icon: 'technical', label: 'Technical Analysis', href: '/technical' },
   { icon: 'seo', label: 'SEO Manager', href: '/seo' },
-  { icon: 'media', label: 'Media Library', href: '/soon?m=Media%20Library' },
+  { icon: 'media', label: 'Media Library', href: '/media' },
   { icon: 'scheduler', label: 'Scheduler', href: '/automation' },
   { icon: 'analytics', label: 'Analytics', href: '/analytics' },
   { icon: 'api', label: 'API Usage', href: '/api-usage' },

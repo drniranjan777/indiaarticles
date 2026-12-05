@@ -143,7 +143,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const run = (token: string | null) => {
         const headers: Record<string, string> = { ...((init.headers as Record<string, string>) ?? {}) };
         if (token) headers.Authorization = `Bearer ${token}`;
-        if (init.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+        // Let the browser set the multipart boundary for FormData uploads;
+        // only default to JSON for other bodies.
+        if (init.body && !(init.body instanceof FormData) && !headers['Content-Type']) {
+          headers['Content-Type'] = 'application/json';
+        }
         return fetch(`${API_BASE}${path}`, { ...init, headers });
       };
       let res = await run(readToken(TOKEN_KEYS.access));
