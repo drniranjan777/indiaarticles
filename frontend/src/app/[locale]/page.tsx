@@ -1,128 +1,140 @@
-import Link from 'next/link';
 import { getDictionary, isLocale, type Locale } from '@/lib/i18n';
 import { categories } from '@/lib/categories';
-import { fetchPublishedList } from '@/lib/public-api';
+import { fetchHome, fetchMarketOverview, type PublishedListItem } from '@/lib/public-api';
 import { SiteHeader } from '@/components/SiteHeader';
 import { SiteFooter } from '@/components/SiteFooter';
+import { BreakingTicker } from '@/components/home/BreakingTicker';
+import { HeroCarousel } from '@/components/home/HeroCarousel';
+import { FeaturedList } from '@/components/home/FeaturedList';
+import { StockWidget } from '@/components/home/StockWidget';
+import { CategoryHighlights } from '@/components/home/CategoryHighlights';
+import { AnalysisSection } from '@/components/home/AnalysisSection';
+import { TrendingList } from '@/components/home/TrendingList';
+import { NewsletterBox } from '@/components/home/NewsletterBox';
+import { ArticleCard, ArticleCardSkeleton } from '@/components/home/ArticleCard';
 
 export const dynamic = 'force-dynamic';
 
-export default async function HomePage({
-  params,
-}: {
-  params: Promise<{ locale: string }>;
-}) {
+export default async function HomePage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale: raw } = await params;
   const locale: Locale = isLocale(raw) ? raw : 'en';
   const t = getDictionary(locale);
-  const latest = await fetchPublishedList(locale);
+
+  const [home, overview] = await Promise.all([fetchHome(locale), fetchMarketOverview()]);
+
+  const heroSlides = [home.hero, ...home.featured].filter(Boolean) as PublishedListItem[];
+  const heroSlugs = new Set(heroSlides.map((s) => s.slug));
+  const sideItems = home.latest.filter((a) => !heroSlugs.has(a.slug)).slice(0, 3);
+
+  const group = (slug: string) => home.categories.find((c) => c.slug === slug)?.items ?? [];
+  const analysisItem = group('stock-market-finance')[0] ?? null;
+  const bottomSlugs = ['entertainment', 'lifestyle', 'science-environment'];
+  const bottom = bottomSlugs.map((slug) => ({
+    meta: categories.find((c) => c.slug === slug)!,
+    item: group(slug)[0] as PublishedListItem | undefined,
+  }));
 
   return (
-    <>
+    <div className="news-surface min-h-screen">
       <SiteHeader locale={locale} />
+      <BreakingTicker
+        locale={locale}
+        label={t.sections.breaking}
+        items={home.breaking}
+        placeholder={t.placeholder}
+      />
 
-      {/* Breaking strip */}
-      <div className="border-b border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-gray-900">
-        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2 text-sm">
-          <span className="rounded bg-red-600 px-2 py-0.5 font-semibold text-white">
-            {t.sections.breaking}
-          </span>
-          <span className="truncate text-gray-600 dark:text-gray-400">{t.placeholder}</span>
+      <main id="main" className="mx-auto max-w-6xl px-4 py-6">
+        {/* Row 1 — hero + featured + stock */}
+        <section className="mb-8 grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <div className="lg:col-span-6">
+            <HeroCarousel
+              locale={locale}
+              slides={heroSlides}
+              minReadLabel={t.sections.minRead}
+              placeholder={t.home.heroPlaceholder}
+            />
+          </div>
+          <div className="lg:col-span-3">
+            <FeaturedList items={sideItems} locale={locale} minReadLabel={t.sections.minRead} />
+          </div>
+          <div className="lg:col-span-3">
+            <StockWidget
+              locale={locale}
+              overview={overview}
+              latest={home.latest}
+              labels={{
+                title: t.sections.liveMarkets,
+                latestNews: t.sections.latestNews,
+                viewAll: t.sections.viewAll,
+                demoData: t.home.demoData,
+                unavailable: t.home.dataUnavailable,
+                tabs: t.marketTabs as unknown as Record<string, string>,
+              }}
+            />
+          </div>
+        </section>
+
+        {/* Row 2 — category highlights */}
+        <CategoryHighlights
+          home={home}
+          locale={locale}
+          viewAllLabel={t.sections.viewAll}
+          minReadLabel={t.sections.minRead}
+        />
+
+        {/* Row 3 — analysis + trending */}
+        <div className="mb-8 grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <div className="lg:col-span-2">
+            <AnalysisSection
+              locale={locale}
+              overview={overview}
+              item={analysisItem}
+              labels={{
+                title: t.sections.analysis,
+                tabs: [t.analysisTabs.technical, t.analysisTabs.topStocks, t.analysisTabs.sector, t.analysisTabs.ipo],
+                marketClosed: t.home.marketClosed,
+                supportResistance: t.home.supportResistance,
+                readMore: t.home.readMore,
+              }}
+            />
+          </div>
+          <div>
+            <TrendingList
+              title={t.sections.trending}
+              items={home.trending}
+              locale={locale}
+              viewAllLabel={t.sections.viewAll}
+            />
+          </div>
         </div>
-      </div>
 
-      <main id="main" className="mx-auto max-w-6xl px-4 py-8">
-        <section className="mb-10">
-          <h1 className="text-3xl font-bold tracking-tight">{t.siteName}</h1>
-          <p className="mt-2 max-w-2xl text-gray-600 dark:text-gray-400">{t.tagline}</p>
-        </section>
-
-        <section className="mb-10">
-          <h2 className="mb-4 text-xl font-semibold">{t.sections.topStories}</h2>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {[0, 1, 2].map((i) => (
-              <article
-                key={i}
-                className="rounded-lg border border-gray-200 p-4 dark:border-gray-800"
-              >
-                <div className="mb-3 h-32 rounded bg-gray-100 dark:bg-gray-800" />
-                <div className="h-4 w-3/4 rounded bg-gray-100 dark:bg-gray-800" />
-                <p className="mt-3 text-xs text-gray-400">{t.placeholder}</p>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        <section className="mb-10">
-          <h2 className="mb-4 text-xl font-semibold">{t.sections.categories}</h2>
-          <div className="flex flex-wrap gap-2">
-            {categories.map((c) => (
-              <Link
-                key={c.slug}
-                href={`/${locale}/category/${c.slug}`}
-                className="rounded-full border border-gray-200 px-3 py-1 text-sm hover:border-brand hover:text-brand dark:border-gray-800"
-              >
-                {c.name}
-              </Link>
-            ))}
-          </div>
-        </section>
-
-        <div className="grid gap-8 lg:grid-cols-3">
-          <section className="lg:col-span-2">
-            <h2 className="mb-4 text-xl font-semibold">{t.sections.latest}</h2>
-            {latest.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-gray-300 p-4 text-sm text-gray-500 dark:border-gray-700">
-                {t.placeholder}
-              </p>
-            ) : (
-              <ul className="divide-y divide-gray-200 dark:divide-gray-800">
-                {latest.map((a) => (
-                  <li key={a.slug} className="py-3">
-                    <Link
-                      href={`/${locale}/article/${a.slug}`}
-                      className="font-medium hover:text-brand"
-                    >
-                      {a.headline}
-                    </Link>
-                    <div className="mt-1 flex items-center gap-2 text-xs text-gray-400">
-                      <span>{a.category}</span>
-                      {a.readingTime && <span>· {a.readingTime} min</span>}
-                    </div>
-                  </li>
-                ))}
-              </ul>
+        {/* Row 4 — more categories + newsletter */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-3 lg:col-span-2">
+            {bottom.map(({ meta, item }) =>
+              item ? (
+                <ArticleCard key={meta.slug} item={item} locale={locale} minReadLabel={t.sections.minRead} showBadge />
+              ) : (
+                <ArticleCardSkeleton key={meta.slug} />
+              ),
             )}
-          </section>
-
-          <aside>
-            <h2 className="mb-4 text-xl font-semibold">{t.sections.marketOverview}</h2>
-            <div className="rounded-lg border border-gray-200 p-4 text-sm text-gray-500 dark:border-gray-800">
-              {t.placeholder}
-            </div>
-
-            <div className="mt-6 rounded-lg border border-gray-200 p-4 dark:border-gray-800">
-              <h3 className="font-semibold">{t.sections.newsletter}</h3>
-              <form className="mt-3 flex gap-2">
-                <input
-                  type="email"
-                  placeholder="you@example.com"
-                  className="w-full rounded border border-gray-300 px-2 py-1 text-sm dark:border-gray-700 dark:bg-gray-900"
-                  aria-label="Email"
-                />
-                <button
-                  type="submit"
-                  className="rounded bg-brand px-3 py-1 text-sm font-medium text-white hover:bg-brand-dark"
-                >
-                  {t.newsletterCta}
-                </button>
-              </form>
-            </div>
-          </aside>
+          </div>
+          <div>
+            <NewsletterBox
+              labels={{
+                title: t.newsletterBox.title,
+                sub: t.newsletterBox.sub,
+                placeholder: t.newsletterBox.placeholder,
+                cta: t.newsletterCta,
+                trust: t.newsletterBox.trust,
+              }}
+            />
+          </div>
         </div>
       </main>
 
       <SiteFooter locale={locale} />
-    </>
+    </div>
   );
 }

@@ -9,18 +9,20 @@ export class PublicContentService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(locale: string) {
-    const items = await this.prisma.articleTranslation.findMany({
-      where: {
-        locale: locale as Locale,
-        isPublished: true,
-        article: { status: 'published', deletedAt: null },
-      },
-      include: { article: { include: { category: true, featuredImage: true } } },
-      orderBy: { updatedAt: 'desc' },
-      take: 50,
-    });
-    return items.map((t) => ({
+  /** Shared shape for list/home cards. */
+  private mapItem(t: {
+    slug: string;
+    headline: string;
+    summary: string | null;
+    article: {
+      publishedAt: Date | null;
+      readingTime: number | null;
+      isMock: boolean;
+      category: { name: string; slug: string };
+      featuredImage: { url: string } | null;
+    };
+  }) {
+    return {
       slug: t.slug,
       headline: t.headline,
       summary: t.summary,
@@ -29,7 +31,60 @@ export class PublicContentService {
       publishedAt: t.article.publishedAt,
       readingTime: t.article.readingTime,
       imageUrl: t.article.featuredImage?.url ?? null,
-    }));
+      isMock: t.article.isMock,
+    };
+  }
+
+  async list(locale: string, categorySlug?: string, take = 50) {
+    const items = await this.prisma.articleTranslation.findMany({
+      where: {
+        locale: locale as Locale,
+        isPublished: true,
+        article: {
+          status: 'published',
+          deletedAt: null,
+          ...(categorySlug ? { category: { slug: categorySlug } } : {}),
+        },
+      },
+      include: { article: { include: { category: true, featuredImage: true } } },
+      orderBy: { updatedAt: 'desc' },
+      take,
+    });
+    return items.map((t) => this.mapItem(t));
+  }
+
+  /**
+   * Single aggregated payload for the public homepage, so the page makes one
+   * API call: hero, featured, breaking ticker, latest, trending (recency-based
+   * until analytics exist), and up to 4 stories per category. Every card carries
+   * `isMock` so the UI can label non-live content and never present it as real.
+   */
+  async home(locale: string) {
+    const items = await this.list(locale, undefined, 60);
+
+    const byCategory = new Map<
+      string,
+      { slug: string; name: string; items: ReturnType<typeof this.mapItem>[] }
+    >();
+    for (const it of items) {
+      const bucket = byCategory.get(it.categorySlug) ?? {
+        slug: it.categorySlug,
+        name: it.category,
+        items: [],
+      };
+      if (bucket.items.length < 4) bucket.items.push(it);
+      byCategory.set(it.categorySlug, bucket);
+    }
+
+    return {
+      hero: items[0] ?? null,
+      featured: items.slice(1, 4),
+      breaking: items.slice(0, 6).map((i) => ({ slug: i.slug, headline: i.headline })),
+      latest: items.slice(0, 8),
+      trending: items.slice(0, 5),
+      categories: Array.from(byCategory.values()),
+      generatedAt: new Date().toISOString(),
+    };
   }
 
   async bySlug(locale: string, slug: string) {

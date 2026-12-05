@@ -16,4 +16,18 @@ export class AnalyticsController {
   overview() {
     return this.analytics.overview();
   }
+
+  @Get('dashboard')
+  @Roles(
+    RoleName.SUPER_ADMIN,
+    RoleName.ADMIN,
+    RoleName.EDITOR,
+    RoleName.FINANCIAL_EDITOR,
+    RoleName.REVIEWER,
+    RoleName.ANALYST,
+  )
+  @ApiOperation({ summary: 'Admin dashboard aggregate (stats, AI status, categories, recent).' })
+  dashboard() {
+    return this.analytics.dashboard();
+  }
 }

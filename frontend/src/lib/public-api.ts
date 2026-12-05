@@ -9,6 +9,36 @@ export interface PublishedListItem {
   publishedAt: string | null;
   readingTime: number | null;
   imageUrl: string | null;
+  isMock?: boolean;
+}
+
+export interface HomeData {
+  hero: PublishedListItem | null;
+  featured: PublishedListItem[];
+  breaking: Array<{ slug: string; headline: string }>;
+  latest: PublishedListItem[];
+  trending: PublishedListItem[];
+  categories: Array<{ slug: string; name: string; items: PublishedListItem[] }>;
+  generatedAt?: string;
+}
+
+const EMPTY_HOME: HomeData = {
+  hero: null,
+  featured: [],
+  breaking: [],
+  latest: [],
+  trending: [],
+  categories: [],
+};
+
+/** Aggregated homepage payload; tolerates an unreachable API (empty structures). */
+export async function fetchHome(locale: string): Promise<HomeData> {
+  try {
+    const res = await fetch(`${API_BASE}/public/home?locale=${locale}`, { cache: 'no-store' });
+    return res.ok ? ((await res.json()) as HomeData) : EMPTY_HOME;
+  } catch {
+    return EMPTY_HOME;
+  }
 }
 
 export interface PublishedArticle {
@@ -39,9 +69,15 @@ export interface SitemapEntry {
 }
 
 /** All public fetches tolerate an unreachable API (return empty/null). */
-export async function fetchPublishedList(locale: string): Promise<PublishedListItem[]> {
+export async function fetchPublishedList(
+  locale: string,
+  category?: string,
+): Promise<PublishedListItem[]> {
   try {
-    const res = await fetch(`${API_BASE}/public/articles?locale=${locale}`, { cache: 'no-store' });
+    const qs = category ? `&category=${encodeURIComponent(category)}` : '';
+    const res = await fetch(`${API_BASE}/public/articles?locale=${locale}${qs}`, {
+      cache: 'no-store',
+    });
     return res.ok ? ((await res.json()) as PublishedListItem[]) : [];
   } catch {
     return [];

@@ -18,3 +18,17 @@ body {
   color: var(--foreground);
   background: var(--background);
 }
+
+/* Pause the breaking-news marquee for readers who prefer reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee {
+    animation: none !important;
+  }
+}
+
+/* Public news surface is always light (independent of OS dark mode). */
+.news-surface {
+  background: #f1f5f9;
+  color: #0f172a;
+  color-scheme: light;
+}

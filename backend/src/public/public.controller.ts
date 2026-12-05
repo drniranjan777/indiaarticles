@@ -9,11 +9,18 @@ import { Public } from '../common/decorators/public.decorator';
 export class PublicController {
   constructor(private readonly content: PublicContentService) {}
 
+  @Get('home')
+  @Header('Cache-Control', 'public, max-age=60, stale-while-revalidate=120')
+  @ApiOperation({ summary: 'Aggregated homepage payload (hero, featured, trending, by category).' })
+  home(@Query('locale') locale = 'en') {
+    return this.content.home(locale);
+  }
+
   @Get('articles')
   @Header('Cache-Control', 'public, max-age=60, stale-while-revalidate=120')
-  @ApiOperation({ summary: 'List published articles for a locale.' })
-  list(@Query('locale') locale = 'en') {
-    return this.content.list(locale);
+  @ApiOperation({ summary: 'List published articles for a locale, optionally by category.' })
+  list(@Query('locale') locale = 'en', @Query('category') category?: string) {
+    return this.content.list(locale, category);
   }
 
   @Get('articles/:locale/:slug')
