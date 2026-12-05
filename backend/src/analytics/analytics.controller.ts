@@ -1,4 +1,4 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AnalyticsService } from './analytics.service';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -29,5 +29,12 @@ export class AnalyticsController {
   @ApiOperation({ summary: 'Admin dashboard aggregate (stats, AI status, categories, recent).' })
   dashboard() {
     return this.analytics.dashboard();
+  }
+
+  @Get('ai-usage')
+  @Roles(RoleName.SUPER_ADMIN, RoleName.ADMIN, RoleName.ANALYST)
+  @ApiOperation({ summary: 'AI/API token spend and cost, by agent/model, with daily trend.' })
+  aiUsage(@Query('days') days?: string) {
+    return this.analytics.aiUsage(days ? parseInt(days, 10) : undefined);
   }
 }

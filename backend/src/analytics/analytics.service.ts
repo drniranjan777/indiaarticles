@@ -173,4 +173,88 @@ export class AnalyticsService {
       generatedAt: new Date().toISOString(),
     };
   }
+
+  /**
+   * AI / API usage: token spend and cost from real agent-run records. The LLM
+   * never invents these — they are summed from stored run metadata.
+   */
+  async aiUsage(days = 14) {
+    const since = new Date(Date.now() - days * 24 * 3600 * 1000);
+
+    const [totals, byAgentRows, byModelRows, recentRuns, agents] = await Promise.all([
+      this.prisma.aiAgentRun.aggregate({
+        _sum: { costUsd: true, tokensInput: true, tokensOutput: true },
+        _count: { _all: true },
+      }),
+      this.prisma.aiAgentRun.groupBy({
+        by: ['agentId'],
+        _sum: { costUsd: true, tokensInput: true, tokensOutput: true },
+        _count: { _all: true },
+      }),
+      this.prisma.aiAgentRun.groupBy({
+        by: ['model'],
+        _sum: { costUsd: true, tokensInput: true, tokensOutput: true },
+        _count: { _all: true },
+      }),
+      this.prisma.aiAgentRun.findMany({
+        where: { createdAt: { gte: since } },
+        select: { createdAt: true, costUsd: true, tokensInput: true, tokensOutput: true },
+      }),
+      this.prisma.aiAgent.findMany({ select: { id: true, key: true, name: true } }),
+    ]);
+
+    const agentMap = new Map(agents.map((a) => [a.id, a]));
+    const byAgent = byAgentRows
+      .map((r) => ({
+        key: agentMap.get(r.agentId)?.key ?? 'unknown',
+        name: agentMap.get(r.agentId)?.name ?? 'Unknown',
+        runs: r._count._all,
+        costUsd: Number(r._sum.costUsd ?? 0),
+        tokensInput: r._sum.tokensInput ?? 0,
+        tokensOutput: r._sum.tokensOutput ?? 0,
+      }))
+      .sort((a, b) => b.costUsd - a.costUsd);
+
+    const byModel = byModelRows
+      .map((r) => ({
+        model: r.model ?? '(unspecified)',
+        runs: r._count._all,
+        costUsd: Number(r._sum.costUsd ?? 0),
+        tokensInput: r._sum.tokensInput ?? 0,
+        tokensOutput: r._sum.tokensOutput ?? 0,
+      }))
+      .sort((a, b) => b.costUsd - a.costUsd);
+
+    // Daily buckets (IST calendar day) for the trend chart.
+    const istOffsetMs = 5.5 * 3600 * 1000;
+    const dayKey = (d: Date) => new Date(d.getTime() + istOffsetMs).toISOString().slice(0, 10);
+    const dailyMap = new Map<string, { costUsd: number; tokens: number; runs: number }>();
+    for (let i = days - 1; i >= 0; i--) {
+      const d = new Date(Date.now() - i * 24 * 3600 * 1000);
+      dailyMap.set(dayKey(d), { costUsd: 0, tokens: 0, runs: 0 });
+    }
+    for (const r of recentRuns) {
+      const k = dayKey(r.createdAt);
+      const bucket = dailyMap.get(k);
+      if (!bucket) continue;
+      bucket.costUsd += Number(r.costUsd ?? 0);
+      bucket.tokens += (r.tokensInput ?? 0) + (r.tokensOutput ?? 0);
+      bucket.runs += 1;
+    }
+    const daily = Array.from(dailyMap.entries()).map(([date, v]) => ({ date, ...v }));
+
+    return {
+      totals: {
+        runs: totals._count._all,
+        costUsd: Number(totals._sum.costUsd ?? 0),
+        tokensInput: totals._sum.tokensInput ?? 0,
+        tokensOutput: totals._sum.tokensOutput ?? 0,
+      },
+      byAgent,
+      byModel,
+      daily,
+      windowDays: days,
+      generatedAt: new Date().toISOString(),
+    };
+  }
 }

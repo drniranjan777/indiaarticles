@@ -262,7 +262,7 @@ function DashboardInner() {
   const quickActions = [
     { icon: 'article', label: 'Create Article', href: `${base}/newsroom`, primary: true },
     { icon: 'analytics', label: 'View Analytics', href: `${base}/analytics` },
-    { icon: 'category', label: 'Manage Categories', href: `${base}/soon?m=Category%20Management` },
+    { icon: 'category', label: 'Manage Categories', href: `${base}/categories` },
     { icon: 'newsroom', label: 'Configure AI', href: `${base}/ai` },
     { icon: 'scheduler', label: 'Manage Schedule', href: `${base}/automation` },
     { icon: 'media', label: 'Upload Media', href: `${base}/soon?m=Media%20Library` },
@@ -422,7 +422,7 @@ function DashboardInner() {
           <StockHighlights overview={market} />
         </Panel>
 
-        <Panel className="lg:col-span-4" title="System Health" action={<Link href={`${base}/soon?m=System%20Logs`} className="text-xs font-semibold text-crimson">View Logs →</Link>}>
+        <Panel className="lg:col-span-4" title="System Health" action={<Link href={`${base}/logs`} className="text-xs font-semibold text-crimson">View Logs →</Link>}>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {gauges.map((g) => (
               <Gauge key={g.label} value={g.value} label={g.label} color={g.color} />

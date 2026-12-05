@@ -14,6 +14,11 @@ import { PublicModule } from './public/public.module';
 import { MarketsModule } from './markets/markets.module';
 import { FinancialReportsModule } from './financial-reports/financial-reports.module';
 import { AnalyticsModule } from './analytics/analytics.module';
+import { CategoriesModule } from './categories/categories.module';
+import { NewsSourcesModule } from './news-sources/news-sources.module';
+import { AuditModule } from './audit/audit.module';
+import { SettingsModule } from './settings/settings.module';
+import { ArticlesModule } from './articles/articles.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 
@@ -32,6 +37,11 @@ import { RolesGuard } from './common/guards/roles.guard';
     MarketsModule,
     FinancialReportsModule,
     AnalyticsModule,
+    CategoriesModule,
+    NewsSourcesModule,
+    AuditModule,
+    SettingsModule,
+    ArticlesModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
